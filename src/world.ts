@@ -7,11 +7,14 @@ import { drawPlate, project } from './gfx'
 import { ROOMS } from './rooms'
 import type { Character, Sim } from './sim'
 import type { Office, Prop } from './scene'
+import { pixelLabel } from './identidade'
 
 export class World {
   readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
   selectedId: string | null = null
+  visible: (ch: Character) => boolean = () => true
+  label: (ch: Character) => string = (ch) => ch.info.name
 
   constructor(
     readonly office: Office,
@@ -36,6 +39,7 @@ export class World {
   hitTest(wx: number, wy: number): string | null {
     let best: Character | null = null
     for (const ch of this.sim.chars.values()) {
+      if (!this.visible(ch)) continue
       const f = this.feet(ch)
       if (wx >= f.x - 8 && wx <= f.x + 8 && wy >= f.y - 28 && wy <= f.y + 3) {
         if (!best || ch.gx + ch.gy > best.gx + best.gy) best = ch
@@ -51,14 +55,14 @@ export class World {
 
     // Selection ring goes on the floor, under everything standing on it.
     const sel = this.selectedId ? this.sim.chars.get(this.selectedId) : undefined
-    if (sel) {
+    if (sel && this.visible(sel)) {
       const f = this.feet(sel)
       drawRing(ctx, f.x, f.y, '#fdfdfd')
     }
 
     const props = office.props
     const slots: Character[][] = Array.from({ length: props.length + 1 }, () => [])
-    for (const ch of this.sim.chars.values()) slots[slotFor(props, ch)].push(ch)
+    for (const ch of this.sim.chars.values()) if (this.visible(ch)) slots[slotFor(props, ch)].push(ch)
 
     for (let i = 0; i <= props.length; i++) {
       slots[i].sort((a, b) => a.gx + a.gy - (b.gx + b.gy))
@@ -72,13 +76,14 @@ export class World {
       drawPlate(ctx, r.name, p.x - office.minX, p.y - office.minY, r.accent)
     }
     for (const ch of this.sim.chars.values()) {
+      if (!this.visible(ch)) continue
       const f = this.feet(ch)
       const top = f.y - (ch.pose === 'sit' ? 24 : 26) - this.lift(ch)
       // A sprout marks an agent Orca just reported (live mode only), until it has something to say.
       const kind: BubbleKind | null = bubbleFor(ch.mood) ?? (ch.info.details && ch.age < 6 ? 'new' : null)
       if (kind) drawBubble(ctx, f.x, top, kind, ch.t)
       if (ch.mood === 'celebrate') drawConfetti(ctx, f.x, f.y - this.lift(ch), ch.t)
-      drawTag(ctx, ch.info.name, f.x, f.y + 4, STATUS_COLOR[ch.info.status], ch.info.id === this.selectedId)
+      drawTag(ctx, pixelLabel(this.label(ch)), f.x, f.y + 4, STATUS_COLOR[ch.info.status], ch.info.id === this.selectedId)
     }
   }
 

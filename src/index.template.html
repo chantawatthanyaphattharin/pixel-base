@@ -568,6 +568,13 @@
         letter-spacing: 0.08em;
         font-size: 13px;
       }
+      .nickname-editor { display:flex; gap:4px; margin-top:4px; }
+      .nickname-editor input, .filterbar input, .filterbar select { min-width:0; color:var(--pb-fg); background:#202a3b; border:1px solid #52617a; border-radius:4px; padding:5px; font:inherit; }
+      .nickname-editor input { width:116px; }
+      .nickname-editor button { cursor:pointer; color:var(--pb-fg); background:#334566; border:1px solid #7182a0; border-radius:4px; }
+      .filterbar { display:grid; gap:5px; padding:7px; }
+      .filterbar input, .filterbar select { width:100%; box-sizing:border-box; }
+      .filter-hint { color:var(--pb-dim); font-size:10px; padding:0 7px 5px; }
       #cstatus::before {
         content: '';
         display: inline-block;
@@ -698,6 +705,8 @@
         <canvas id="avatar" width="54" height="90" aria-hidden="true"></canvas>
         <div class="info">
           <div id="cname"></div>
+          <div class="nickname-editor"><input id="nickname" maxlength="32" placeholder="Agent nickname" aria-label="Agent nickname" /><button id="save-nickname" title="Save local nickname">Save</button></div>
+          <div class="dim">Local nickname; leave empty to restore the original.</div>
           <div id="cstatus"></div>
           <div id="cwhere" class="dim"></div>
           <div class="dim"><span id="cdesk"></span></div>
@@ -721,7 +730,7 @@
           <span>AGENTS</span><span id="count-agents" class="dock-count"></span><span class="chev" aria-hidden="true">&#9662;</span>
         </button>
         <div id="agentBody" class="dock-body">
-          <ul id="agentList"></ul>
+          <div class="filterbar"><input id="agent-search" type="search" placeholder="Search agent or workspace" aria-label="Search agent or workspace" /><select id="agent-filter" aria-label="Filter agents by state"><option value="todos">All agents</option><option value="ativos">Active and waiting</option><option value="trabalhando">Working</option><option value="atencao">Need attention</option></select></div><div class="filter-hint">Orange: working · yellow: waiting · red: blocked</div><ul id="agentList"></ul>
           <div id="wsBlock" hidden>
             <div class="sub">WORKSPACES</div>
             <ul id="wsList"></ul>

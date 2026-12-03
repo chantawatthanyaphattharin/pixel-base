@@ -4,6 +4,7 @@
 import { bubbleFor, drawBubble, drawCharacter, LOOKS, STATUS_COLOR } from './character'
 import { DemoDirector } from './demo'
 import { Docks } from './docks'
+import { matchesFilter, nickname, saveNickname } from './identidade'
 import type { AgentRow, WorkspaceRow } from './docks'
 import { AgentFeed } from './feed'
 import type { HostLike } from './feed'
@@ -39,6 +40,11 @@ const office = buildOffice()
 const nav = new NavGrid(office.solids)
 const sim = new Sim(nav, DESKS, HANGOUTS)
 const world = new World(office, sim)
+let query = ''
+let filterMode = 'todos'
+world.label = (ch) => nickname(ch.info.id) || ch.info.name
+world.visible = (ch) => matchesFilter(ch.info.status, query, [world.label(ch), ch.info.name, ch.info.details?.workspaceName, ch.info.details?.kind, ch.info.details?.task].filter(Boolean).join(' '), filterMode)
+
 const demo = new DemoDirector(sim)
 const view = new Viewport(office.width, office.height)
 
@@ -243,6 +249,7 @@ const cDesk = el<HTMLDivElement>('cdesk')
 const cKind = el<HTMLDivElement>('ckind')
 const cTask = el<HTMLDivElement>('ctask')
 const cLook = el<HTMLSpanElement>('clook')
+const nicknameInput = el<HTMLInputElement>('nickname')
 const avatarCtx = avatar.getContext('2d') as CanvasRenderingContext2D
 
 const STATUS_LABEL = {
@@ -267,6 +274,7 @@ const MODE_LABEL = {
 function select(id: string | null): void {
   world.selectedId = id && sim.chars.has(id) ? id : null
   card.hidden = world.selectedId === null
+  nicknameInput.value = world.selectedId ? nickname(world.selectedId) : ''
   kick()
 }
 
@@ -281,17 +289,17 @@ function refreshCard(): void {
   const status = ch.info.status
   const d = ch.info.details
   const ageSec = d ? Math.max(0, Math.floor((Date.now() + clockOffset - d.since) / 1000)) : 0
-  const key = `${ch.info.name}|${status}|${ch.mode}|${roomAt(ch.gx, ch.gy).id}|${ch.lookId}|${d?.task ?? ''}|${d ? ageSec : ''}`
+  const key = `${world.label(ch)}|${status}|${ch.mode}|${roomAt(ch.gx, ch.gy).id}|${ch.lookId}|${d?.task ?? ''}|${d ? ageSec : ''}`
   if (key !== cardKey) {
     cardKey = key
-    cName.textContent = ch.info.name
+    cName.textContent = world.label(ch)
     cStatus.textContent = STATUS_LABEL[status]
     cStatus.style.setProperty('--dot', STATUS_COLOR[status])
     cWhere.textContent = `${roomAt(ch.gx, ch.gy).name} · ${MODE_LABEL[ch.mode]}`
     cDesk.textContent = ch.desk.id.toUpperCase()
     cLook.textContent = LOOKS[ch.lookId].name
     // Facts reported by Orca itself (live mode only).
-    cKind.textContent = d ? `${d.kind || 'agent'} · Orca: ${d.orcaState} for ${formatAge(ageSec)}` : 'Simulated agent'
+    cKind.textContent = d ? `${d.kind || 'agent'} · ${d.workspaceName || 'unknown workspace'} · ${formatAge(ageSec)}` : 'Simulated agent'
     cTask.textContent = d?.task ? `Task: ${d.task}` : d?.title ? d.title : ''
     cTask.hidden = !cTask.textContent
     refreshActions()
@@ -408,6 +416,17 @@ function changeLook(delta: number): void {
 el<HTMLButtonElement>('lprev').addEventListener('click', () => changeLook(-1))
 el<HTMLButtonElement>('lnext').addEventListener('click', () => changeLook(1))
 el<HTMLButtonElement>('cclose').addEventListener('click', () => select(null))
+el<HTMLButtonElement>('save-nickname').addEventListener('click', () => {
+  if (!world.selectedId) return
+  const saved = saveNickname(world.selectedId, nicknameInput.value)
+  cardKey = ''
+  showMessage(saved ? 'Nickname saved locally.' : 'Storage unavailable: nickname lasts only for this session.', saved ? 'ok' : 'error')
+  kick()
+})
+nicknameInput.addEventListener('keydown', (event) => {
+  event.stopPropagation()
+  if (event.key === 'Enter') el<HTMLButtonElement>('save-nickname').click()
+})
 
 function formatAge(sec: number): string {
   if (sec < 60) return `${sec}s`
@@ -456,6 +475,19 @@ function applyInsets(): void {
 }
 docksReady = true
 applyInsets()
+const filterSearch = el<HTMLInputElement>('agent-search')
+const filterSelect = el<HTMLSelectElement>('agent-filter')
+function updateFilter(): void {
+  query = filterSearch.value
+  filterMode = filterSelect.value
+  const selected = world.selectedId ? sim.chars.get(world.selectedId) : undefined
+  if (selected && !world.visible(selected)) select(null)
+  refreshDocks(true)
+  kick()
+}
+filterSearch.addEventListener('input', updateFilter)
+filterSearch.addEventListener('keydown', (e) => e.stopPropagation())
+filterSelect.addEventListener('change', updateFilter)
 
 async function openWorkspaceRow(w: WorkspaceRow): Promise<void> {
   try {
@@ -553,7 +585,11 @@ function refreshDocks(force = false): void {
   const workspaces: WorkspaceRow[] | null = live
     ? (feed?.workspaces ?? []).map((w) => ({ id: w.id, name: w.name, branch: w.branch, agents: views.filter((v) => v.workspaceId === w.id).length }))
     : null
-  docks.renderAgents(rows, world.selectedId, workspaces, live)
+  const shown = rows.map((row) => ({ ...row, name: nickname(row.id) || row.name })).filter((row) => {
+    const v = views.find((item) => item.key === row.id)
+    return matchesFilter(row.status, query, [row.name, row.kind, row.task, v?.workspaceName].filter(Boolean).join(' '), filterMode)
+  })
+  docks.renderAgents(shown, world.selectedId, workspaces, live)
   docks.renderUsage({ data: usage, state: usageState }, { data: limits, state: limitsState, reason: limitsReason }, Date.now() + clockOffset)
   docks.renderActivity(demoOn ? demo.activity : (feed?.activity ?? []), !demoOn)
 }
@@ -591,6 +627,7 @@ function refreshNotes(): void {
   const source = demoOn ? demo.runs : runs
   const next: typeof notes = []
   for (const ch of sim.chars.values()) {
+    if (!world.visible(ch)) continue
     const id = ch.info.id
     const run = source.get(id)
     const working = ch.info.status === 'working' || ch.info.status === 'thinking' // already on the next run
