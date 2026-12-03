@@ -98,7 +98,7 @@ export class Docks {
       if (!root || !count || !head) throw new Error(`missing dock ${name}`)
       this.dock[name] = root
       this.count[name] = count
-      this.set(name, stored(name) ?? wide, false)
+      this.set(name, stored(name) ?? (name === 'agents' && wide), false)
       head.addEventListener('click', () => this.set(name, root.classList.contains('collapsed'), true))
     }
   }

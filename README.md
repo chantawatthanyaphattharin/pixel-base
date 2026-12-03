@@ -19,6 +19,10 @@
 
 *Selecting a character, or its row in Agents, shows its profile. The Focus terminal and Open workspace buttons appear for real agents only.*
 
+## Agent nicknames and focus filters
+
+Select a character to set a local nickname; clear it to restore the reported label. Nicknames are stored in the panel's local storage and keyed by the agent identity reported by Orca, so a new terminal or session can have a different nickname. If local storage is unavailable the nickname lasts only for the current panel session. The search and state filter narrow both the Agents list and the office; no agents are stopped or modified. Agents without a desk remain in the list. Usage and Activity start folded; all docks start folded on a narrow panel unless the user has saved another choice.
+
 ## Requirements
 
 - Orca **1.4.259 or newer** (the Windows build 1.4.277 was used for testing).
